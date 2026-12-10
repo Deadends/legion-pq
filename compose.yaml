@@ -1,0 +1,39 @@
+# Protect any web app with the Legion-PQ sidecar.
+#
+#   1. Admin machine (offline):
+#        legion_issuer init --vault issuer.vault --domain app.legion.local
+#        -> prints LEGION_ISSUER_PK=<hex>
+#   2. Make certs and start:
+#        sh scripts/gen-certs.sh app.legion.local 127.0.0.1
+#        LEGION_ISSUER_PK=<hex> docker compose up -d --build
+#   3. Enroll a device and push the signed epoch (no shared secret with the server):
+#        legion_issuer add --vault issuer.vault --label laptop1 --ca certs/ca.pem --push 127.0.0.1:9443
+#   4. Connect (browser opens http://127.0.0.1:18501):
+#        legion_connect --server 127.0.0.1:9443 --key laptop1.legionkey --local 127.0.0.1:18501
+#
+# `your-app` has NO published ports: the only way to reach it is through the sidecar.
+
+services:
+  your-app:
+    image: nginx:alpine          # replace with your real app
+
+  legion-sidecar:
+    build: .
+    ports:
+      - "9443:9443"
+    environment:
+      LEGION_UPSTREAM: "your-app:80"
+      LEGION_DOMAIN: "app.legion.local"
+      LEGION_ISSUER_PK: "${LEGION_ISSUER_PK:?set LEGION_ISSUER_PK (run `legion_issuer init` first)}"
+    volumes:
+      - legion_public_state:/data          # public data only: epoch roots + spent nullifiers
+      - ./certs/cert.pem:/certs/cert.pem:ro
+      - ./certs/key.pem:/certs/key.pem:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on: [your-app]
+
+volumes:
+  legion_public_state:

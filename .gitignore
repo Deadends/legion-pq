@@ -1,0 +1,18 @@
+/target
+**/*.rs.bk
+*.pdb
+
+# Secrets and per-deployment state: NEVER commit these.
+/live_creds/
+/certs/
+*.vault
+*.legionkey
+*.wallet.json
+*.token
+*.pem
+*.srl
+verifier_state.bin
+issuer_pk.hex
+connect-*.cmd
+*.local.cmd
+*.local.ps1

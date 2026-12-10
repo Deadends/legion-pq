@@ -1,0 +1,13 @@
+# Never send secrets or build output into the Docker build context.
+target/
+live_creds/
+certs/
+*.vault
+*.legionkey
+*.wallet.json
+*.token
+*.pem
+.git/
+.github/
+docs/
+*.md

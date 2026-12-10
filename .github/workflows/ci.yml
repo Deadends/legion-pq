@@ -1,0 +1,51 @@
+name: CI & Container Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  security-suite:
+    name: Adversarial Soundness & Security Suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: x86_64-unknown-linux-musl
+      - run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          echo "$(rustc --print sysroot)/lib/rustlib/x86_64-unknown-linux-gnu/bin" >> "$GITHUB_PATH"
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --release --test security_suite -- --nocapture
+      - run: cargo build --release --target x86_64-unknown-linux-musl --bin sidecar
+
+  container:
+    name: Build and smoke-test the scratch image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t legion-pq-sidecar .
+      - name: Image must contain no secrets and no shell
+        run: |
+          docker create --name probe legion-pq-sidecar
+          docker export probe | tar -t | grep -vE '^(legion-pq-sidecar|data/|dev/|etc/|proc/|sys/|\.dockerenv)' || true
+          ! docker export probe | tar -t | grep -E '\.(pem|vault|legionkey)$'
+          ! docker export probe | tar -t | grep -E '(^|/)bin/(sh|bash)$'
+      - name: Sidecar boots as non-root with a mounted cert and a persistent volume
+        run: |
+          sh scripts/gen-certs.sh ci.legion.local 127.0.0.1
+          docker volume create legion_ci_state
+          docker run -d --name sc --read-only --cap-drop ALL -p 9443:9443 \
+            -e LEGION_ISSUER_PK=$(printf '%064d' 0) -e LEGION_DOMAIN=ci.legion.local \
+            -e LEGION_UPSTREAM=127.0.0.1:1 \
+            -v legion_ci_state:/data \
+            -v $PWD/certs/cert.pem:/certs/cert.pem:ro -v $PWD/certs/key.pem:/certs/key.pem:ro \
+            legion-pq-sidecar
+          sleep 15
+          curl --cacert certs/ca.pem --resolve ci.legion.local:9443:127.0.0.1 -fsS https://ci.legion.local:9443/_legion/status
+          test "$(curl --cacert certs/ca.pem --resolve ci.legion.local:9443:127.0.0.1 -s -o /dev/null -w '%{http_code}' https://ci.legion.local:9443/)" = 401
+          docker logs sc
