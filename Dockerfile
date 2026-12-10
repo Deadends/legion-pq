@@ -23,6 +23,9 @@ RUN mkdir -p /data-skel && chown 65532:65532 /data-skel && chmod 700 /data-skel
 
 # --- runtime stage -----------------------------------------------------------
 FROM scratch
+LABEL org.opencontainers.image.source="https://github.com/Deadends/legion-pq" \
+      org.opencontainers.image.description="Zero-secret post-quantum ZK-STARK TLS 1.3 reverse-proxy sidecar" \
+      org.opencontainers.image.licenses="MIT OR Apache-2.0"
 COPY --from=builder /legion-pq-sidecar /legion-pq-sidecar
 COPY --from=builder --chown=65532:65532 /data-skel /data
 USER 65532:65532

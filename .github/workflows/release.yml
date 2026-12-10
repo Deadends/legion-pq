@@ -23,13 +23,8 @@ jobs:
         run: |
           IMAGE="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
           TAG="${GITHUB_REF_NAME}"
-          docker build \
-            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --label "org.opencontainers.image.description=Zero-secret post-quantum ZK-STARK TLS 1.3 reverse-proxy sidecar" \
-            --label "org.opencontainers.image.licenses=MIT OR Apache-2.0" \
+          docker buildx build --provenance=false --push \
             -t "${IMAGE}:${TAG}" -t "${IMAGE}:latest" .
-          docker push "${IMAGE}:${TAG}"
-          docker push "${IMAGE}:latest"
 
   binaries:
     name: Build Release Binaries (${{ matrix.os }})
